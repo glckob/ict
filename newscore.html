@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="km">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>បញ្ចូលពិន្ទុ - VCMS</title>
+    <link rel="icon" href="https://www.dropbox.com/scl/fi/2tds3u7hcslgrtcnfimdg/nv.ico?rlkey=t4swsdf8hv7iwbg23pjknp0wn&st=84qf47bv&dl=1">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700&family=Moul&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <!-- Handsontable CSS & JS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.css" />
+    <script src="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.js"></script>
+
+    <style>
+      body { font-family: 'Noto Sans Khmer', sans-serif; background-color: #f3f4f6; color: #1f2937; overflow: hidden; }
+      .font-moul { font-family: 'Moul', cursive; font-weight: normal; line-height: 1.8; }
+
+      .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.875rem; border: 1px solid #d1d5db; background: #ffffff; color: #374151; font-weight: 600; border-radius: 0.5rem; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,0.05); transition: all .15s ease; }
+      .btn:hover { background: #f9fafb; border-color: #9ca3af; }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .btn-primary { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+      .btn-primary:hover { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+      .btn-danger { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+      .btn-danger:hover { background: #fee2e2; border-color: #fca5a5; }
+
+      #toast { position: fixed; top: 20px; right: 20px; z-index: 9999; padding: 12px 20px; border-radius: 8px; color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+
+      .handsontable th { font-family: 'Noto Sans Khmer', sans-serif; font-weight: bold; background-color: #e5e7eb; color: #374151; }
+      .handsontable td { font-family: 'Noto Sans Khmer', sans-serif; vertical-align: middle; }
+      .htCenter { text-align: center; }
+      .htMiddle { vertical-align: middle; }
+    </style>
+  </head>
+  <body>
+    <div id="toast"></div>
+
+    <!-- Cloud Sync Status Indicator -->
+    <div id="cloud-sync-status" class="fixed top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-lg z-[9999] transition-all duration-300 hidden flex items-center gap-2 w-[95%] sm:w-auto justify-center text-center">
+        <i class="fas fa-cloud"></i> <span id="cloud-sync-text"></span>
+    </div>
+
+    <!-- Global Loading Overlay -->
+    <div id="global-loading" class="fixed inset-0 bg-white/90 backdrop-blur-sm z-[99999] hidden flex-col items-center justify-center transition-opacity duration-300">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mb-4 shadow-md"></div>
+        <h2 id="global-loading-text" class="text-2xl font-moul text-blue-800 drop-shadow-sm mb-1">កំពុងផ្ទុកទិន្នន័យ...</h2>
+        <p class="text-gray-500 font-bold mb-6">សូមរង់ចាំបន្តិច</p>
+
+        <div id="global-progress-container" class="w-72 max-w-[80%] hidden">
+            <div class="flex justify-between text-sm text-blue-800 font-bold mb-2">
+                <span>ដំណើរការ:</span>
+                <span id="global-progress-text">0%</span>
+            </div>
+            <div class="w-full bg-blue-100 rounded-full h-3 overflow-hidden shadow-inner">
+                <div id="global-progress-bar" class="bg-blue-600 h-full rounded-full transition-all duration-200 ease-out" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="app-shell" class="w-full h-screen hidden flex flex-col overflow-hidden bg-white">
+      <nav class="bg-white border-b border-gray-300 shadow-sm p-2 flex flex-wrap justify-between items-center z-50 gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              <a href="vcms.html" class="flex items-center justify-center w-10 h-10 text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200 shadow-sm shrink-0" title="ត្រឡប់ទៅទំព័រគ្រប់គ្រង">
+                  <i class="fas fa-arrow-left"></i>
+              </a>
+              <div class="h-6 w-px bg-gray-300 hidden sm:block mx-1"></div>
+
+              <div class="flex-1 min-w-[140px]">
+                  <select id="score-class" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></select>
+              </div>
+              <div class="flex-1 min-w-[150px]">
+                  <select id="score-exam" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm font-bold text-blue-700 outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"></select>
+              </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+              <button id="btn-fetch-online" class="btn bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100 py-1.5 px-3 text-sm flex-1 md:flex-none justify-center h-10" title="ទាញពិន្ទុពីប្រព័ន្ធប្រឡងអនឡាញ">
+                  <i class="fas fa-cloud-download-alt"></i> <span class="hidden sm:inline">ទាញពី Online</span>
+              </button>
+              <button id="btn-export-excel" class="btn bg-green-50 text-green-700 border-green-200 hover:bg-green-100 py-1.5 px-3 text-sm flex-1 md:flex-none justify-center h-10" title="នាំចេញ Excel">
+                  <i class="fas fa-file-excel"></i> <span class="hidden sm:inline">Excel</span>
+              </button>
+              <button id="btn-copy-scores-modal" class="btn bg-purple-50 text-purple-600 border-purple-200 hover:bg-purple-100 py-1.5 px-3 text-sm flex-1 md:flex-none justify-center h-10" title="ចម្លងពិន្ទុពីខែចាស់">
+                  <i class="fas fa-copy"></i> <span class="hidden sm:inline">ចម្លង</span>
+              </button>
+              <button id="btn-delete-all-scores" class="btn btn-danger py-1.5 px-3 text-sm flex-1 md:flex-none justify-center h-10" title="លុបទាំងអស់">
+                  <i class="fas fa-eraser"></i> <span class="hidden sm:inline">លុប</span>
+              </button>
+              <button id="btn-save-all-scores" class="btn btn-primary py-1.5 px-5 text-sm shadow-md flex-1 md:flex-none justify-center h-10" disabled>
+                  <i class="fas fa-save"></i> រក្សាទុក
+              </button>
+
+              <div class="h-6 w-px bg-gray-300 hidden lg:block mx-1"></div>
+
+              <button id="btn-sign-out" class="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 w-10 h-10 flex items-center justify-center rounded-lg font-bold transition shrink-0" title="ចាកចេញ">
+                  <i class="fas fa-sign-out-alt"></i>
+              </button>
+          </div>
+      </nav>
+
+      <div class="text-xs sm:text-sm text-gray-600 bg-blue-50 px-3 py-1.5 border-b border-blue-100 flex items-center shrink-0 hidden" id="grid-info">
+          <i class="fas fa-info-circle text-blue-500 mr-2"></i>
+          <span class="truncate">អ្នកអាចវាយបញ្ចូលពិន្ទុ (ប្រើ Keyboard Navigation, Copy/Paste ពី Excel បាន)។ បន្ទាប់ពីបញ្ចូលពិន្ទុរួចសូមចុចរក្សាទុក!</span>
+      </div>
+
+      <div class="flex-1 overflow-auto bg-gray-50 relative p-1" id="main-content-area">
+          <div id="hot-container" class="w-full h-full z-0 relative">
+              <div class="p-8 text-center text-gray-400 font-bold mt-10">សូមជ្រើសរើសថ្នាក់ និងការប្រឡង ដើម្បីបង្ហាញតារាងពិន្ទុ</div>
+          </div>
+      </div>
+    </div>
+
+    <!-- Copy Scores Modal -->
+    <div id="copy-scores-modal" class="fixed inset-0 bg-black bg-opacity-60 z-[100] hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
+            <div class="p-5 border-b bg-purple-50 text-purple-800 font-moul font-bold flex justify-between items-center">
+                <span class="flex items-center gap-2"><i class="fas fa-copy"></i> ចម្លងពិន្ទុ និងអវត្តមាន</span>
+                <button onclick="document.getElementById('copy-scores-modal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-white text-gray-500 hover:text-red-500 shadow-sm border"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-gray-600">សូមជ្រើសរើសការប្រឡង (ខែ) ដែលអ្នកចង់ចម្លងយកពិន្ទុ និងអវត្តមានមកដាក់បញ្ចូលក្នុងខែ <strong id="copy-target-name" class="text-blue-600"></strong> នេះ៖</p>
+                <div>
+                    <label class="block text-sm font-bold text-gray-600 mb-1">ចម្លងពី៖</label>
+                    <select id="copy-source-exam" class="w-full border border-gray-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none font-bold text-gray-700"></select>
+                </div>
+                <div class="pt-4 flex justify-end gap-3 border-t mt-2">
+                    <button onclick="document.getElementById('copy-scores-modal').classList.add('hidden')" class="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition">បោះបង់</button>
+                    <button id="btn-execute-copy" class="px-6 py-2.5 bg-purple-600 text-white rounded-xl font-bold hover:bg-purple-700 transition shadow-md flex items-center gap-2"><i class="fas fa-check"></i> យល់ព្រមចម្លង</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import { getFirestore, collection, addDoc, onSnapshot, doc, setDoc, updateDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+        apiKey: "AIzaSyD1l6lkUCMkOPPE-gR3a8XardlGUUfR3pg",
+        authDomain: "ictexam-1ebeb.firebaseapp.com",
+        projectId: "ictexam-1ebeb",
+        storageBucket: "ictexam-1ebeb.firebasestorage.app",
+        messagingSenderId: "18694490334",
+        appId: "1:18694490334:web:c5071b02bf72100a78da4f"
+      };
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'ictexam-app';
+
+      const getCol = (name) => collection(db, 'artifacts', appId, 'users', auth.currentUser.uid, name);
+      const getDocR = (name, id) => doc(db, 'artifacts', appId, 'users', auth.currentUser.uid, name, id);
+      const $ = (q) => document.querySelector(q);
+      const opt = (val, text) => `<option value="${val}">${text}</option>`;
+
+      window.notify = (msg, ok = true) => {
+        const el = $('#toast');
+        el.textContent = msg;
+        el.style.backgroundColor = ok ? '#10b981' : '#ef4444';
+        el.style.opacity = '1';
+        setTimeout(() => { el.style.opacity = '0'; }, 3000);
+      };
+
+      window.customConfirm = (message, onYes, onNo) => {
+        const modalHtml = `
+        <div id="custom-confirm-modal" class="fixed inset-0 bg-black bg-opacity-60 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col">
+                <div class="p-5 border-b bg-red-50 text-red-800 font-moul font-bold flex items-center gap-2">
+                    <i class="fas fa-exclamation-triangle"></i> ការព្រមាន
+                </div>
+                <div class="p-6 text-gray-700 text-center whitespace-pre-wrap leading-relaxed">${message}</div>
+                <div class="p-4 border-t flex justify-end gap-3 bg-gray-50">
+                    <button id="custom-confirm-no" class="bg-gray-200 text-gray-800 px-5 py-2.5 rounded-xl font-bold hover:bg-gray-300 transition">បោះបង់</button>
+                    <button id="custom-confirm-yes" class="bg-red-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-red-700 transition shadow-md">យល់ព្រម</button>
+                </div>
+            </div>
+        </div>`;
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+        document.getElementById('custom-confirm-no').onclick = () => {
+          document.getElementById('custom-confirm-modal').remove();
+          if (onNo) onNo();
+        };
+        document.getElementById('custom-confirm-yes').onclick = () => {
+          document.getElementById('custom-confirm-modal').remove();
+          if (onYes) onYes();
+        };
+      };
+
+      window.customAlert = (message) => { alert(message); };
+
+      const showLoading = (text = 'កំពុងផ្ទុកទិន្នន័យ...', showProgress = false) => {
+        $('#global-loading-text').textContent = text;
+        $('#global-loading').classList.remove('hidden');
+        $('#global-loading').classList.add('flex');
+        if (showProgress) {
+          $('#global-progress-container').classList.remove('hidden');
+          updateProgress(0, 1);
+        } else {
+          $('#global-progress-container').classList.add('hidden');
+        }
+      };
+
+      const hideLoading = () => {
+        $('#global-loading').classList.remove('flex');
+        $('#global-loading').classList.add('hidden');
+      };
+
+      const updateProgress = (completed, total) => {
+        if (total === 0) return;
+        const percent = Math.min(100, Math.round((completed / total) * 100));
+        $('#global-progress-bar').style.width = `${percent}%`;
+        $('#global-progress-text').textContent = `${percent}%`;
+      };
+
+      let publicStudentsRaw = [];
+      let classesData = [], studentsData = [], subjectsData = [], examsData = [], scoresData = [], attendancesData = [];
+      let onlineResultsData = [];
+      let unsubscribes = [];
+      let hotInstance = null;
+      let autoSaveTimeout = null;
+
+      function clearData() {
+        publicStudentsRaw = []; classesData = []; studentsData = []; subjectsData = []; examsData = []; scoresData = []; attendancesData = [];
+        onlineResultsData = [];
+        unsubscribes.forEach(u => u()); unsubscribes = [];
+      }
+
+      function mapStudents() {
+        studentsData = [];
+        publicStudentsRaw.forEach(ps => {
+          const psClass = String(ps.CLASS || '').trim().toLowerCase();
+          const matchedClass = classesData.find(c => String(c.name || '').trim().toLowerCase() === psClass);
+          if (matchedClass) {
+            studentsData.push({
+              id: ps.ID,
+              class_id: matchedClass.id,
+              first_name: ps.FNAME || '',
+              last_name: ps.LNAME || '',
+              gender: ps.GEN || '',
+              code: ps.ID,
+            });
+          }
+        });
+        studentsData.sort((a, b) => a.first_name.localeCompare(b.first_name, 'km'));
+      }
+
+      function loadData() {
+        clearData();
+        let loadCount = 0;
+        const totalLoads = 7;
+
+        showLoading('កំពុងទាញយកទិន្នន័យប្រព័ន្ធ...', true);
+        updateProgress(0, totalLoads);
+
+        const checkLoad = () => {
+          loadCount++;
+          updateProgress(loadCount, totalLoads);
+          if (loadCount >= totalLoads) {
+            setTimeout(() => hideLoading(), 400);
+          }
+        };
+
+        const bindSnap = (colRef, setter, needsSelects = false) => {
+          let first = true;
+          unsubscribes.push(onSnapshot(colRef, s => {
+            setter(s.docs.map(d => ({ id: d.id, ...d.data() })));
+            mapStudents();
+            if (needsSelects) updateSelects();
+            renderScoresGrid();
+            if (first) { first = false; checkLoad(); }
+          }));
+        };
+
+        bindSnap(getCol('classes'), v => classesData = v, true);
+        bindSnap(collection(db, 'artifacts', appId, 'public', 'data', 'students'), v => publicStudentsRaw = v);
+        bindSnap(getCol('subjects'), v => subjectsData = v);
+        bindSnap(getCol('exams'), v => examsData = v, true);
+        bindSnap(getCol('scores'), v => scoresData = v);
+        bindSnap(getCol('attendances'), v => attendancesData = v);
+        bindSnap(collection(db, 'artifacts', appId, 'public', 'data', 'results'), v => onlineResultsData = v);
+      }
+
+      showLoading('កំពុងផ្ទៀងផ្ទាត់គណនី...', false);
+
+      $('#btn-sign-out').addEventListener('click', () => {
+        showLoading('កំពុងចាកចេញ...', false);
+        signOut(auth).then(() => window.location.replace('index.html'));
+      });
+
+      onAuthStateChanged(auth, user => {
+        if (user) {
+          $('#app-shell').classList.remove('hidden');
+          loadData();
+        } else {
+          hideLoading();
+          window.location.replace('index.html');
+          document.body.innerHTML = `
+            <div style="height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f3f4f6; font-family: 'Noto Sans Khmer', sans-serif;">
+                <div style="width: 60px; height: 60px; background-color: #fee2e2; color: #dc2626; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 20px;"><i class="fas fa-lock"></i></div>
+                <h2 style="font-size: 20px; font-weight: bold; color: #374151; margin-bottom: 20px;">អ្នកមិនទាន់បានចូលប្រព័ន្ធទេ!</h2>
+                <a href="index.html" style="background-color: #2563eb; color: white; padding: 12px 24px; border-radius: 12px; font-weight: bold; text-decoration: none;">ទៅកាន់ទំព័រចូលប្រព័ន្ធវិញ</a>
+            </div>`;
+        }
+      });
+
+      function updateSelects() {
+        const sortedClasses = [...classesData].sort((a, b) => (a.display_no || 99) - (b.display_no || 99));
+        const cs = $('#score-class');
+        const es = $('#score-exam');
+
+        const currentClassVal = cs.value;
+        const isClassInit = cs.dataset.initialized === 'true';
+
+        cs.innerHTML = '<option value="">-- ជ្រើសរើសថ្នាក់ --</option>';
+        sortedClasses.forEach(c => cs.innerHTML += opt(c.id, `${c.name} (${c.year})`));
+
+        if (!isClassInit && sortedClasses.length > 0) {
+          cs.value = sortedClasses[sortedClasses.length - 1].id;
+          cs.dataset.initialized = 'true';
+        } else if (currentClassVal && Array.from(cs.options).some(o => o.value === currentClassVal)) {
+          cs.value = currentClassVal;
+        }
+
+        const currentExamVal = es.value;
+        const lastClassId = es.dataset.lastClassId;
+
+        es.innerHTML = '<option value="">-- ជ្រើសរើសការប្រឡង --</option>';
+        let filteredExams = [];
+        if (cs.value) {
+          filteredExams = examsData.filter(e => String(e.class_id) === String(cs.value)).sort((a, b) => (a.display_no || 99) - (b.display_no || 99));
+          filteredExams.forEach(e => es.innerHTML += opt(e.id, `${e.name} (${new Date(e.month).toLocaleDateString('km-KH', { year: 'numeric', month: 'short' })})`));
+        }
+
+        if (cs.value && cs.value !== lastClassId && filteredExams.length > 0) {
+          es.value = filteredExams[0].id;
+          es.dataset.lastClassId = cs.value;
+        } else if (currentExamVal && Array.from(es.options).some(o => o.value === currentExamVal)) {
+          es.value = currentExamVal;
+          es.dataset.lastClassId = cs.value;
+        } else if (filteredExams.length > 0 && !es.dataset.initializedExam) {
+          es.value = filteredExams[0].id;
+          es.dataset.initializedExam = 'true';
+          es.dataset.lastClassId = cs.value;
+        }
+      }
+
+      $('#score-class').addEventListener('change', () => { updateSelects(); renderScoresGrid(); });
+      $('#score-exam').addEventListener('change', renderScoresGrid);
+
+      function getStus(cId) { return studentsData.filter(s => s.class_id === cId); }
+      function getSubs(cId) { return [...subjectsData].filter(s => s.class_id === cId).sort((a, b) => (a.display_no || 99) - (b.display_no || 99)); }
+
+      function updateCloudStatus(isSaved) {
+        const statusEl = $('#cloud-sync-status');
+        const textEl = $('#cloud-sync-text');
+        const iconEl = statusEl.querySelector('i');
+        if (!statusEl) return;
+        statusEl.classList.remove('hidden');
+
+        if (isSaved) {
+          statusEl.className = 'fixed top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-md z-[9999] transition-all duration-300 flex items-center gap-2 bg-green-100 text-green-800 border border-green-300 w-[95%] sm:w-auto justify-center text-center';
+          iconEl.className = 'fas fa-check-circle text-green-600';
+          textEl.textContent = 'ពិន្ទុទាំងនេះបានរក្សាទុកក្នុងCloudរួចរាល់';
+        } else {
+          statusEl.className = 'fixed top-4 left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-md z-[9999] transition-all duration-300 flex items-center gap-2 bg-yellow-100 text-yellow-800 border border-yellow-400 w-[95%] sm:w-auto justify-center text-center';
+          iconEl.className = 'fas fa-exclamation-triangle text-yellow-600';
+          textEl.textContent = 'ពិន្ទុទាំងអស់នេះមិនទាន់បានរក្សាទៅកាន់Cloudទេ ទាល់តែអ្នកចុចរក្សាទុកសិន';
+        }
+      }
+
+      async function triggerAutoSave() {
+        if (!hotInstance) return;
+        const cId = $('#score-class').value;
+        const eId = $('#score-exam').value;
+        if (!cId || !eId) return;
+
+        updateCloudStatus(false);
+        clearTimeout(autoSaveTimeout);
+        autoSaveTimeout = setTimeout(async () => {
+          try {
+            const data = hotInstance.getSourceData();
+            await setDoc(getDocR('drafts', `draft_${cId}_${eId}`), {
+              data: JSON.stringify(data),
+              updatedAt: new Date().toISOString()
+            });
+          } catch (err) {
+            console.error("Auto save failed:", err);
+          }
+        }, 3000);
+      }
+
+      async function deleteCloudDraft(cId, eId) {
+        try {
+          await deleteDoc(getDocR('drafts', `draft_${cId}_${eId}`));
+        } catch (e) {}
+      }
+
+      function customColorRenderer(instance, td, row, col, prop, value, cellProperties) {
+        Handsontable.renderers.NumericRenderer.apply(this, arguments);
+        td.style.fontWeight = 'bold';
+
+        if (prop && prop.startsWith('sub_')) {
+          td.style.color = '#1d4ed8';
+          const max = cellProperties.maxScore || 100;
+          if (value === null || value === '') td.style.backgroundColor = '#fff1f2';
+          else if (Number(value) >= max) td.style.backgroundColor = '#dcfce3';
+          else td.style.backgroundColor = '#ffffff';
+        } else if (prop === 'exc') {
+          td.style.color = '#ea580c';
+          td.style.backgroundColor = (value !== null && value !== '') ? '#ffedd5' : '#ffffff';
+        } else if (prop === 'unexc') {
+          td.style.color = '#dc2626';
+          td.style.backgroundColor = (value !== null && value !== '') ? '#fee2e2' : '#ffffff';
+        }
+      }
+
+      async function renderScoresGrid() {
+        const cId = $('#score-class').value;
+        const eId = $('#score-exam').value;
+        const container = document.getElementById('hot-container');
+        const btnSave = $('#btn-save-all-scores');
+
+        if (!cId || !eId) {
+          if (hotInstance) { hotInstance.destroy(); hotInstance = null; }
+          container.innerHTML = '<div class="p-8 text-center text-gray-400 font-bold mt-10">សូមជ្រើសរើសថ្នាក់ និងការប្រឡង ដើម្បីបង្ហាញតារាងពិន្ទុ</div>';
+          btnSave.disabled = true;
+          $('#grid-info').classList.add('hidden');
+          $('#cloud-sync-status').classList.add('hidden');
+          return;
+        }
+
+        btnSave.disabled = false;
+        $('#grid-info').classList.remove('hidden');
+        container.innerHTML = '<div class="flex items-center justify-center h-full"><i class="fas fa-spinner fa-spin text-blue-500 text-2xl"></i></div>';
+
+        const subs = getSubs(cId);
+        const stus = getStus(cId);
+
+        if (stus.length === 0) {
+          if (hotInstance) { hotInstance.destroy(); hotInstance = null; }
+          container.innerHTML = `<div class="p-8 text-center text-gray-500 mt-10">មិនមានសិស្សនៅក្នុងថ្នាក់នេះទេ</div>`;
+          return;
+        }
+
+        const headers = ['ល.រ', 'សិស្ស'];
+        subs.forEach(su => headers.push(`${su.name}<br><span style="font-size:10px;color:#6b7280;font-weight:normal;">(Max: ${su.max_score || 100})</span>`));
+        headers.push('ច', 'អ');
+
+        const columns = [
+          { data: 'no', readOnly: true, width: 45, className: 'htCenter htMiddle', renderer: 'text' },
+          { data: 'name', readOnly: true, width: 160, className: 'htLeft htMiddle', renderer: 'text' }
+        ];
+
+        subs.forEach(su => {
+          columns.push({
+            data: `sub_${su.id}`,
+            type: 'numeric',
+            numericFormat: { pattern: '0.00' },
+            maxScore: Number(su.max_score) || 100,
+            renderer: customColorRenderer
+          });
+        });
+
+        columns.push({ data: 'exc', type: 'numeric', renderer: customColorRenderer, width: 60 });
+        columns.push({ data: 'unexc', type: 'numeric', renderer: customColorRenderer, width: 60 });
+
+        let draftData = null;
+        try {
+          const draftDoc = await getDoc(getDocR('drafts', `draft_${cId}_${eId}`));
+          if (draftDoc.exists()) {
+            const parsed = JSON.parse(draftDoc.data().data);
+            if (Array.isArray(parsed)) draftData = parsed;
+          }
+        } catch (e) { console.error("Error fetching draft", e); }
+
+        const hotData = stus.map((stu, i) => {
+          const row = { stuId: stu.id, no: i + 1, name: `${stu.first_name} ${stu.last_name}` };
+          subs.forEach(su => {
+            const exist = scoresData.find(sc => String(sc.student_id) === String(stu.id) && String(sc.subject_id) === String(su.id) && String(sc.exam_id) === String(eId));
+            row[`sub_${su.id}`] = exist ? exist.score : null;
+          });
+          const att = attendancesData.find(a => String(a.student_id) === String(stu.id) && String(a.exam_id) === String(eId));
+          row.exc = att && att.excused != null ? att.excused : null;
+          row.unexc = att && att.unexcused != null ? att.unexcused : null;
+
+          if (draftData) {
+            const dRow = draftData.find(d => String(d.stuId) === String(stu.id));
+            if (dRow) {
+              subs.forEach(su => { if (dRow[`sub_${su.id}`] !== undefined) row[`sub_${su.id}`] = dRow[`sub_${su.id}`]; });
+              if (dRow.exc !== undefined) row.exc = dRow.exc;
+              if (dRow.unexc !== undefined) row.unexc = dRow.unexc;
+            }
+          }
+          return row;
+        });
+
+        if (hotInstance) hotInstance.destroy();
+        container.innerHTML = '';
+
+        hotInstance = new Handsontable(container, {
+          data: hotData,
+          colHeaders: headers,
+          columns: columns,
+          rowHeaders: false,
+          width: '100%',
+          height: '100%',
+          stretchH: 'all',
+          licenseKey: 'non-commercial-and-evaluation',
+          contextMenu: {
+            items: {
+              'copy': { name: '<i class="fas fa-copy"></i> ចម្លង (Copy)' },
+              'custom_paste': {
+                name: '<i class="fas fa-paste"></i> បិទភ្ជាប់ (Paste)',
+                callback: async function (key, selection) {
+                  try {
+                    const text = await navigator.clipboard.readText();
+                    if (!text) return;
+                    const startRow = selection[0].start.row;
+                    const startCol = selection[0].start.col;
+                    const dataArray = text.split(/\r?\n/).map(r => r.split('\t'));
+                    if (dataArray.length > 0 && dataArray[dataArray.length - 1].length === 1 && dataArray[dataArray.length - 1][0] === '') {
+                      dataArray.pop();
+                    }
+                    this.populateFromArray(startRow, startCol, dataArray);
+                  } catch (err) {
+                    window.notify('Browser បិទសិទ្ធិ។ សូមចុច Keyboard: Ctrl + V ជំនួសវិញ!', false);
+                  }
+                }
+              },
+              '---------': { name: '---------' },
+              'undo': {},
+              'redo': {}
+            }
+          },
+          afterChange: function (changes, source) {
+            if (!changes || source === 'loadData') return;
+            changes.forEach(([row, prop, oldVal, newVal]) => {
+              if (prop && prop.startsWith('sub_') && newVal !== '' && newVal !== null) {
+                const subId = prop.replace('sub_', '');
+                const subObj = subs.find(s => String(s.id) === String(subId));
+                const max = Number(subObj?.max_score) || 100;
+                const num = Number(newVal);
+                if (!Number.isNaN(num) && num > max) {
+                  this.setDataAtRowProp(row, prop, max, 'loadData');
+                  window.notify(`ពិន្ទុមិនអាចលើសពី ${max} បានទេ!`, false);
+                }
+              }
+            });
+            triggerAutoSave();
+          }
+        });
+      }
+
+      function isMonthMatch(vcmsMonth, onlineMonth) {
+        if (!vcmsMonth || !onlineMonth) return false;
+        if (vcmsMonth.trim() === onlineMonth.trim()) return true;
+        const parts = vcmsMonth.split('-');
+        if (parts.length === 2) {
+          const mIndex = parseInt(parts[1], 10) - 1;
+          const kmMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
+          if (mIndex >= 0 && mIndex < 12) return onlineMonth.includes(kmMonths[mIndex]) || onlineMonth === parts[1];
+        }
+        return false;
+      }
+
+      $('#btn-fetch-online').onclick = () => {
+        const cId = $('#score-class').value;
+        const eId = $('#score-exam').value;
+        if (!cId || !eId || !hotInstance) return window.customAlert('សូមជ្រើសរើសថ្នាក់ និងការប្រឡងជាមុនសិន!');
+        const currentExam = examsData.find(e => String(e.id) === String(eId));
+        if (!currentExam?.month) return window.customAlert('ការប្រឡងនេះមិនមានខែត្រឹមត្រូវទេ!');
+
+        window.customConfirm(`ទាញយកពិន្ទុពីប្រព័ន្ធប្រឡងអនឡាញ (ខែ ${currentExam.month}) មែនទេ?`, () => {
+          const subs = getSubs(cId);
+          const rows = hotInstance.getSourceData();
+          let fetchCount = 0;
+
+          rows.forEach((row, rIdx) => {
+            subs.forEach(su => {
+              const matchingResult = onlineResultsData.find(r =>
+                String(r.studentId) === String(row.stuId) &&
+                isMonthMatch(currentExam.month, r.month) &&
+                !r.isLesson && !r.needsGrading &&
+                r.subject && r.subject.trim().toLowerCase() === su.name.trim().toLowerCase()
+              );
+              if (matchingResult && matchingResult.score !== undefined) {
+                const maxVal = Number(su.max_score) || 100;
+                const finalScore = Math.min(Number(matchingResult.score), maxVal);
+                hotInstance.setDataAtRowProp(rIdx, `sub_${su.id}`, finalScore, 'loadData');
+                fetchCount++;
+              }
+            });
+          });
+
+          if (fetchCount > 0) {
+            triggerAutoSave();
+            window.notify(`បានទាញយកពិន្ទុ ${fetchCount} កន្លែង! សូមចុចរក្សាទុក។`, true);
+          } else {
+            window.notify('មិនមានពិន្ទុដែលបានកែរួចរាល់សម្រាប់ខែនេះទេ!', false);
+          }
+        });
+      };
+
+      $('#btn-save-all-scores').onclick = async () => {
+        const eId = $('#score-exam').value;
+        const cId = $('#score-class').value;
+        if (!eId || !cId || !hotInstance) return;
+
+        const btn = $('#btn-save-all-scores');
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> រក្សាទុក...';
+        btn.disabled = true;
+
+        try {
+          const subs = getSubs(cId);
+          const rows = hotInstance.getSourceData();
+          const promises = [];
+
+          rows.forEach(row => {
+            subs.forEach(su => {
+              const rawVal = row[`sub_${su.id}`];
+              const val = (rawVal !== '' && rawVal !== null && rawVal !== undefined) ? Number(rawVal) : null;
+              const exist = scoresData.find(sc => String(sc.student_id) === String(row.stuId) && String(sc.subject_id) === String(su.id) && String(sc.exam_id) === String(eId));
+
+              if (val !== null) {
+                if (exist) {
+                  if (exist.score !== val) promises.push(updateDoc(getDocR('scores', exist.id), { score: val }));
+                } else {
+                  promises.push(addDoc(getCol('scores'), { student_id: String(row.stuId), subject_id: String(su.id), exam_id: String(eId), score: val }));
+                }
+              } else if (exist) {
+                promises.push(deleteDoc(getDocR('scores', exist.id)));
+              }
+            });
+
+            const excVal = (row.exc !== '' && row.exc !== null && row.exc !== undefined) ? Number(row.exc) : null;
+            const unexcVal = (row.unexc !== '' && row.unexc !== null && row.unexc !== undefined) ? Number(row.unexc) : null;
+            const existAtt = attendancesData.find(a => String(a.student_id) === String(row.stuId) && String(a.exam_id) === String(eId));
+
+            if (excVal !== null || unexcVal !== null) {
+              const attData = { student_id: String(row.stuId), exam_id: String(eId), excused: excVal, unexcused: unexcVal };
+              if (existAtt) promises.push(updateDoc(getDocR('attendances', existAtt.id), attData));
+              else promises.push(addDoc(getCol('attendances'), attData));
+            } else if (existAtt) {
+              promises.push(deleteDoc(getDocR('attendances', existAtt.id)));
+            }
+          });
+
+          await Promise.all(promises);
+          await deleteCloudDraft(cId, eId);
+          updateCloudStatus(true);
+          window.notify('ទិន្នន័យត្រូវបានរក្សាទុកក្នុង Cloud ជោគជ័យ!', true);
+        } catch (err) {
+          window.customAlert('មានបញ្ហា: ' + err.message);
+        } finally {
+          btn.innerHTML = origHtml;
+          btn.disabled = false;
+        }
+      };
+
+      $('#btn-delete-all-scores').onclick = () => {
+        const eId = $('#score-exam').value;
+        const cId = $('#score-class').value;
+        if (!eId || !cId) return window.customAlert('សូមជ្រើសរើសថ្នាក់ និងការប្រឡងជាមុនសិន!');
+        const examName = $('#score-exam').options[$('#score-exam').selectedIndex].text;
+
+        window.customConfirm(`លុបពិន្ទុ និងអវត្តមានទាំងអស់សម្រាប់ ${examName} មែនទេ?`, async () => {
+          const scoresToDelete = scoresData.filter(sc => String(sc.exam_id) === String(eId));
+          const attsToDelete = attendancesData.filter(a => String(a.exam_id) === String(eId));
+          await Promise.all([
+            ...scoresToDelete.map(sc => deleteDoc(getDocR('scores', sc.id))),
+            ...attsToDelete.map(a => deleteDoc(getDocR('attendances', a.id)))
+          ]);
+          await deleteCloudDraft(cId, eId);
+          updateCloudStatus(true);
+          window.notify('លុបទិន្នន័យទាំងអស់ជោគជ័យ!', true);
+        });
+      };
+
+      $('#btn-export-excel').onclick = () => {
+        const cId = $('#score-class').value;
+        if (!cId) return window.customAlert('សូមជ្រើសរើសថ្នាក់ជាមុនសិន!');
+        const className = classesData.find(c => String(c.id) === String(cId))?.name || 'Unknown';
+        const stus = getStus(cId), subs = getSubs(cId);
+        const exms = examsData.filter(e => String(e.class_id) === String(cId)).sort((a, b) => (a.display_no || 99) - (b.display_no || 99));
+        if (!stus.length || !subs.length || !exms.length) return window.customAlert('មិនមានទិន្នន័យគ្រប់គ្រាន់សម្រាប់នាំចេញទេ!');
+
+        const wb = XLSX.utils.book_new();
+        const usedNames = new Set();
+        const totalCoef = subs.reduce((sum, su) => sum + (su.max_score ? Number(su.max_score) / 50 : 0), 0);
+
+        exms.forEach(ex => {
+          let base = (ex.name || 'Sheet').trim().substring(0, 31) || 'Sheet';
+          let name = base, idx = 1;
+          while (usedNames.has(name)) name = `${base.substring(0, 27)}_${idx++}`;
+          usedNames.add(name);
+
+          const data = [['ល.រ', 'អត្តលេខ', 'ឈ្មោះពេញ', 'ភេទ', ...subs.map(su => su.name), 'សរុប', 'មធ្យមភាគ', 'ច្បាប់(ច)', 'ឥតច្បាប់(អ)']];
+          stus.forEach((stu, i) => {
+            let tMax = 0;
+            const subVals = subs.map(su => {
+              const sc = scoresData.find(s => String(s.student_id) === String(stu.id) && String(s.subject_id) === String(su.id) && String(s.exam_id) === String(ex.id));
+              const v = (sc && sc.score !== '' && sc.score != null) ? Number(sc.score) : '';
+              if (v !== '') tMax += v;
+              return v;
+            });
+            const att = attendancesData.find(a => String(a.student_id) === String(stu.id) && String(a.exam_id) === String(ex.id));
+            data.push([i + 1, stu.code || '', `${stu.first_name} ${stu.last_name}`, stu.gender || '', ...subVals, tMax, totalCoef > 0 ? Number((tMax / totalCoef).toFixed(2)) : 0, att?.excused ?? '', att?.unexcused ?? '']);
+          });
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), name);
+        });
+
+        XLSX.writeFile(wb, `ពិន្ទុថ្នាក់_${className}_${new Date().getFullYear()}.xlsx`);
+        window.notify('នាំចេញ Excel ជោគជ័យ!', true);
+      };
+
+      $('#btn-copy-scores-modal').onclick = () => {
+        const cId = $('#score-class').value, targetEId = $('#score-exam').value;
+        if (!cId || !targetEId) return window.customAlert('សូមជ្រើសរើសថ្នាក់ និងការប្រឡងជាមុនសិន!');
+        $('#copy-target-name').textContent = examsData.find(e => String(e.id) === String(targetEId))?.name || '';
+        const sourceSelect = $('#copy-source-exam');
+        const available = examsData.filter(e => String(e.class_id) === String(cId) && String(e.id) !== String(targetEId));
+        if (!available.length) return window.customAlert('មិនមានការប្រឡងផ្សេងសម្រាប់ចម្លងទេ!');
+        sourceSelect.innerHTML = '<option value="">-- ជ្រើសរើសការប្រឡងប្រភព --</option>' + available.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+        $('#copy-scores-modal').classList.remove('hidden');
+        $('#copy-scores-modal').classList.add('flex');
+      };
+
+      $('#btn-execute-copy').onclick = () => {
+        const sourceEId = $('#copy-source-exam').value;
+        const cId = $('#score-class').value;
+        if (!sourceEId || !hotInstance) return window.customAlert('សូមជ្រើសរើសការប្រឡងប្រភព!');
+        const subs = getSubs(cId);
+        const rows = hotInstance.getSourceData();
+        let copied = 0;
+
+        rows.forEach((row, rIdx) => {
+          subs.forEach(su => {
+            const sc = scoresData.find(s => String(s.student_id) === String(row.stuId) && String(s.subject_id) === String(su.id) && String(s.exam_id) === String(sourceEId));
+            if (sc && sc.score !== '' && sc.score != null) {
+              hotInstance.setDataAtRowProp(rIdx, `sub_${su.id}`, Number(sc.score), 'loadData');
+              copied++;
+            }
+          });
+          const att = attendancesData.find(a => String(a.student_id) === String(row.stuId) && String(a.exam_id) === String(sourceEId));
+          if (att) {
+            if (att.excused != null) { hotInstance.setDataAtRowProp(rIdx, 'exc', att.excused, 'loadData'); copied++; }
+            if (att.unexcused != null) { hotInstance.setDataAtRowProp(rIdx, 'unexc', att.unexcused, 'loadData'); copied++; }
+          }
+        });
+
+        $('#copy-scores-modal').classList.add('hidden');
+        $('#copy-scores-modal').classList.remove('flex');
+        if (copied > 0) {
+          triggerAutoSave();
+          window.notify(`បានចម្លង ${copied} ក្រឡា! សូមចុចរក្សាទុក។`, true);
+        } else {
+          window.notify('មិនមានទិន្នន័យសម្រាប់ចម្លងទេ!', false);
+        }
+      };
+    </script>
+  </body>
+</html>
